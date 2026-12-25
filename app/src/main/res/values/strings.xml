@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Wake Word (personal)</string>
+    <string name="access_label">Wake Word: press voice button</string>
+    <string name="access_description">After you say your wake phrase, this opens the Claude app and presses its voice button. It only looks at the Claude app, and only for a few seconds after the phrase.</string>
+</resources>

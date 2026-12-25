@@ -1,0 +1,42 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Add the offline speech model
+        run: |
+          curl -fsSL -o /tmp/model.zip https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip
+          sha256sum /tmp/model.zip
+          unzip -q /tmp/model.zip -d /tmp/model
+          mkdir -p app/src/main/assets
+          mv /tmp/model/vosk-model-small-en-us-0.15 app/src/main/assets/model
+          # The app unpacks the model again only when this value changes.
+          sha256sum /tmp/model.zip | cut -d' ' -f1 > app/src/main/assets/model/uuid
+      - name: Build
+        run: gradle --no-daemon assembleDebug
+      - name: Check the app cannot go online
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$TOOLS/aapt" dump permissions "$APK" | tee /tmp/perms.txt
+          if grep -q 'android.permission.INTERNET' /tmp/perms.txt; then echo 'INTERNET permission found'; exit 1; fi
+          mkdir -p out && cp "$APK" out/hey-claude-test.apk
+          (cd out && sha256sum hey-claude-test.apk)
+      - uses: actions/upload-artifact@v4
+        with: { name: hey-claude-apk, path: out/hey-claude-test.apk, if-no-files-found: error }
+      - name: Try the wake phrase on synthetic speech
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng ffmpeg
+          pip install --quiet vosk
+          python tools/test_wake.py app/src/main/assets/model
