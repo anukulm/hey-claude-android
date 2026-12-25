@@ -31,6 +31,9 @@ public class MainActivity extends Activity {
     private EditText buttonName;
     private SeekBar confidence;
     private CheckBox charging;
+    private CheckBox onlyMe;
+    private SeekBar similarity;
+    private int shownSimilarity;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -53,10 +56,30 @@ public class MainActivity extends Activity {
         button("3. Battery: set this app to unrestricted", () ->
             startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)));
 
+        text("Your voice", 20);
+        button("4. Teach it my voice (say the phrase 6 times)", () -> {
+            if (!save()) return;
+            if (!hasMicrophone()) { askPermissions(); return; }
+            VoicePrint.startTraining(this);
+            startListening();
+        });
+        text("Do this in a quiet room. Repeat it if you change the wake phrase. It stores numbers, not audio.", 14);
+        onlyMe = new CheckBox(this);
+        onlyMe.setText("Only respond to my voice");
+        onlyMe.setChecked(VoicePrint.required(this));
+        page.addView(onlyMe);
+        text("Voice match: left accepts you more easily, right blocks other people more", 14);
+        similarity = new SeekBar(this);
+        similarity.setMax(100);
+        shownSimilarity = p.getInt("similarity", 60);
+        similarity.setProgress(shownSimilarity);
+        page.addView(similarity);
+
         text("Listening", 20);
         button("Start listening", () -> { if (save()) startListening(); });
         button("Stop listening", () -> {
             stopService(new Intent(this, WakeService.class));
+            VoicePrint.cancelTraining(this);
             Settings.status(this, "Stopped.");
         });
 
@@ -98,6 +121,11 @@ public class MainActivity extends Activity {
             SharedPreferences p = Settings.prefs(MainActivity.this);
             setIfChanged(status, p.getString("status", "Not started yet."));
             setIfChanged(access, VoiceButtonService.isOn() ? "Button access is on." : "Button access is off.");
+            int learned = p.getInt("similarity", 60);
+            if (learned != shownSimilarity) { // training just chose a new cutoff
+                shownSimilarity = learned;
+                similarity.setProgress(learned);
+            }
             setIfChanged(report, p.getString("report", ""));
             handler.postDelayed(this, 1000);
         }
@@ -136,7 +164,10 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Hours must be 0-23 and 1-24", Toast.LENGTH_LONG).show();
             return false;
         }
+        shownSimilarity = similarity.getProgress();
         Settings.prefs(this).edit()
+            .putBoolean("onlyMe", onlyMe.isChecked())
+            .putInt("similarity", shownSimilarity)
             .putString("phrases", phrases.getText().toString())
             .putInt("confidence", confidence.getProgress())
             .putBoolean("charging", charging.isChecked())

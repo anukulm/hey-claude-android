@@ -23,6 +23,13 @@ jobs:
           mv /tmp/model/vosk-model-small-en-us-0.15 app/src/main/assets/model
           # The app unpacks the model again only when this value changes.
           sha256sum /tmp/model.zip | cut -d' ' -f1 > app/src/main/assets/model/uuid
+      - name: Add the offline voice-matching model
+        run: |
+          curl -fsSL -o /tmp/spk.zip https://alphacephei.com/vosk/models/vosk-model-spk-0.4.zip
+          sha256sum /tmp/spk.zip
+          unzip -q /tmp/spk.zip -d /tmp/spk
+          mv /tmp/spk/vosk-model-spk-0.4 app/src/main/assets/spk
+          sha256sum /tmp/spk.zip | cut -d' ' -f1 > app/src/main/assets/spk/uuid
       - name: Build
         run: gradle --no-daemon assembleDebug
       - name: Check the app cannot go online
@@ -39,4 +46,4 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng ffmpeg
           pip install --quiet vosk
-          python tools/test_wake.py app/src/main/assets/model
+          python tools/test_wake.py app/src/main/assets/model app/src/main/assets/spk

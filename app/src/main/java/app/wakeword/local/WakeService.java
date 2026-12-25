@@ -24,6 +24,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.vosk.Model;
 import org.vosk.Recognizer;
+import org.vosk.SpeakerModel;
 import org.vosk.android.StorageService;
 
 /** Listens for the wake phrase on the phone itself. Audio stays in memory and is discarded. */
@@ -97,7 +98,8 @@ public class WakeService extends Service {
         Settings.status(this, "Loading the speech model...");
         PowerManager.WakeLock lock = getSystemService(PowerManager.class)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wakeword:listening");
-        try (Model model = new Model(StorageService.sync(this, "model", "model"))) {
+        try (Model model = new Model(StorageService.sync(this, "model", "model"));
+             SpeakerModel voices = new SpeakerModel(StorageService.sync(this, "spk", "spk"))) {
             while (running) {
                 String wait = reasonToWait();
                 if (wait != null) {
@@ -107,7 +109,7 @@ public class WakeService extends Service {
                 }
                 boolean heard;
                 lock.acquire();
-                try { heard = listen(model); } finally { lock.release(); }
+                try { heard = listen(model, voices); } finally { lock.release(); }
                 if (heard && running) {
                     VoiceButtonService.wake(this);
                     pause(12000); // lets Claude take the microphone before we look at it again
@@ -127,6 +129,14 @@ public class WakeService extends Service {
     }
 
     private String reasonToWait() {
+        String schedule = scheduleReason();
+        if (schedule != null) return schedule;
+        if (microphoneUsers() > 0) return "Paused: another app is using the microphone.";
+        return null;
+    }
+
+    private String scheduleReason() {
+        if (VoicePrint.training(this)) return null; // the owner is holding the phone
         if (Settings.chargingOnly(this) && !getSystemService(BatteryManager.class).isCharging()) {
             return "Paused: waiting for the charger.";
         }
@@ -134,7 +144,6 @@ public class WakeService extends Service {
         if (!Settings.hourAllowed(hour, Settings.fromHour(this), Settings.toHour(this))) {
             return "Paused: outside your listening hours.";
         }
-        if (microphoneUsers() > 0) return "Paused: another app is using the microphone.";
         return null;
     }
 
@@ -149,7 +158,7 @@ public class WakeService extends Service {
 
     /** Returns true when the phrase is heard, false when listening should pause or reload. */
     @SuppressLint("MissingPermission")
-    private boolean listen(Model model) throws Exception {
+    private boolean listen(Model model, SpeakerModel voices) throws Exception {
         reload = false;
         List<String> phrases = Settings.phrases(this);
         float minConfidence = Settings.minConfidence(this);
@@ -163,36 +172,62 @@ public class WakeService extends Service {
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size);
         try (Recognizer recognizer = new Recognizer(model, RATE, grammar.toString())) {
             recognizer.setWords(true);
+            recognizer.setSpeakerModel(voices);
             mic.startRecording();
             if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                 Settings.status(this, "The microphone is not available yet.");
                 return false;
             }
-            Settings.status(this, "Listening for: " + String.join(", ", phrases));
+            Settings.status(this, VoicePrint.training(this)
+                ? "Learning your voice. Say \"" + phrases.get(0) + "\" now, then pause."
+                : "Listening for: " + String.join(", ", phrases));
             short[] buffer = new short[RATE / 5];
             long nextCheck = System.currentTimeMillis() + 2000;
             while (running && !reload) {
                 int n = mic.read(buffer, 0, buffer.length);
                 if (n < 0) return false;
-                if (recognizer.acceptWaveForm(buffer, n)
-                        && matches(recognizer.getResult(), phrases, minConfidence)) {
-                    Settings.status(this, "Heard it. Opening Claude...");
-                    return true;
+                if (recognizer.acceptWaveForm(buffer, n)) {
+                    String result = recognizer.getResult();
+                    if (matches(result, phrases, minConfidence) && accept(result)) return true;
                 }
                 if (System.currentTimeMillis() > nextCheck) {
                     nextCheck = System.currentTimeMillis() + 2000;
-                    boolean allowedOtherwise = microphoneUsers() <= 1; // one of them is us
-                    int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-                    boolean hours = Settings.hourAllowed(hour, Settings.fromHour(this), Settings.toHour(this));
-                    boolean power = !Settings.chargingOnly(this)
-                        || getSystemService(BatteryManager.class).isCharging();
-                    if (!allowedOtherwise || !hours || !power) return false;
+                    // One microphone user is this app.
+                    if (microphoneUsers() > 1 || scheduleReason() != null) return false;
                 }
             }
             return false;
         } finally {
             mic.release();
         }
+    }
+
+    /** Decides what to do with a heard phrase: learn from it, ignore it, or act on it. */
+    private boolean accept(String result) throws Exception {
+        boolean training = VoicePrint.training(this);
+        if (!training && !VoicePrint.required(this)) {
+            Settings.status(this, "Heard it. Opening Claude...");
+            return true;
+        }
+        if (!training && !VoicePrint.trained(this)) {
+            Settings.status(this, "Heard it, but your voice has not been learned yet.");
+            return false;
+        }
+        double[] voice = VoicePrint.vector(result);
+        if (voice == null) {
+            Settings.status(this, "Too short to check the voice. Say it a little slower.");
+            return false;
+        }
+        if (training) {
+            Settings.status(this, VoicePrint.addSample(this, voice));
+            return false;
+        }
+        long score = Math.round(100 * VoicePrint.score(this, voice));
+        int needed = Settings.prefs(this).getInt("similarity", 60);
+        boolean mine = score >= needed;
+        Settings.status(this, (mine ? "Your voice (" : "Ignored a different voice (")
+            + score + "% match, " + needed + "% needed).");
+        return mine;
     }
 
     /** True if a phrase appears as consecutive words with enough average confidence. */
