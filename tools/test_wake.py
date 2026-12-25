@@ -11,7 +11,8 @@ MIN = int(re.search(r'"confidence", (\d+)', settings).group(1)) / 100
 DECOYS = re.findall(r'"(.*?)"', re.search(r"DECOYS = \{(.*?)\}", service, re.S).group(1))
 YES = ["Hey Claude", "Hey Claude. What is the weather today?"]
 NO = ["Hey there, how are you doing", "The cloud is moving over the hill", "Hey, close the door please",
-      "I told Claude about it yesterday", "Okay, let us start the meeting now", "Hey Google, set a timer"]
+      "I told Claude about it yesterday", "Okay, let us start the meeting now", "Hey Google, set a timer",
+      "Hey, clothes are on the chair", "They closed the shop early", "Hey, clean the table please"]
 VOICES = ["en-us", "en-gb", "en-us+f3", "en-gb+f2"]
 
 def report(line):

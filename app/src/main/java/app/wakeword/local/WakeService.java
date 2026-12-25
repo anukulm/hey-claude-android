@@ -34,7 +34,7 @@ public class WakeService extends Service {
     private static final int RATE = 16000;
     private static final int SOURCE_HOTWORD = 1999; // the phone's own assistant, not a real conflict
     private static final String[] DECOYS = {
-        "hey cloud", "hey there", "hey", "hey google", "okay", "the cloud", "cloud", "claude", "[unk]"
+        "hey cloud", "hey close", "close", "hey there", "hey", "hey google", "okay", "the cloud", "cloud", "claude", "[unk]"
     };
 
     private volatile boolean running;
