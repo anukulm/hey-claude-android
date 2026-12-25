@@ -14,6 +14,9 @@ NO = ["Hey there, how are you doing", "The cloud is moving over the hill", "Hey,
       "I told Claude about it yesterday", "Okay, let us start the meeting now", "Hey Google, set a timer"]
 VOICES = ["en-us", "en-gb", "en-us+f3", "en-gb+f2"]
 
+def report(line):
+    print(f"::notice::{line}")  # shown on the build summary page
+
 SetLogLevel(0)  # prints a warning for any phrase word the model does not know
 model = Model(sys.argv[1])
 SetLogLevel(-1)
@@ -44,8 +47,8 @@ def heard(text, voice):
 
 hits = sum(heard(t, v) for t in YES for v in VOICES)
 false_starts = [(t, v) for t in NO for v in VOICES if heard(t, v)]
-print(f"Wake phrase heard: {hits} of {len(YES) * len(VOICES)}")
-print(f"False starts: {len(false_starts)} of {len(NO) * len(VOICES)} {false_starts}")
+report(f"Wake phrase heard: {hits} of {len(YES) * len(VOICES)}")
+report(f"False starts: {len(false_starts)} of {len(NO) * len(VOICES)} {false_starts}")
 
 # Synthetic voices are only a rough stand-in for real people, so this part is a report, not a pass mark.
 def voiceprint(voice, speed):
@@ -56,7 +59,7 @@ def voiceprint(voice, speed):
     return None
 
 prints = {(v, s): voiceprint(v, s) for v in VOICES for s in (120, 135, 150, 165)}
-print(f"Long enough to check the voice: {sum(p is not None for p in prints.values())} of {len(prints)}")
+report(f"Long enough to check the voice: {sum(p is not None for p in prints.values())} of {len(prints)}")
 known = [(k[0], p) for k, p in prints.items() if p]
 same, different = [], []
 for i, (va, a) in enumerate(known):
@@ -64,5 +67,5 @@ for i, (va, a) in enumerate(known):
         (same if va == vb else different).append(sum(x * y for x, y in zip(a, b)))
 for name, scores in (("Same voice", same), ("Different voices", different)):
     if scores:
-        print(f"{name}: similarity {min(scores):.2f} to {max(scores):.2f}, average {sum(scores) / len(scores):.2f}")
+        report(f"{name}: similarity {min(scores):.2f} to {max(scores):.2f}, average {sum(scores) / len(scores):.2f}")
 sys.exit(0 if hits else 1)
