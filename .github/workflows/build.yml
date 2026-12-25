@@ -30,6 +30,14 @@ jobs:
           unzip -q /tmp/spk.zip -d /tmp/spk
           mv /tmp/spk/vosk-model-spk-0.4 app/src/main/assets/spk
           sha256sum /tmp/spk.zip | cut -d' ' -f1 > app/src/main/assets/spk/uuid
+      # Keeps one test signing key between builds, so updates install over the old version.
+      - uses: actions/cache@v4
+        with: { path: signing, key: test-signing-key-v1 }
+      - name: Create the signing key if there is none yet
+        run: |
+          mkdir -p signing
+          [ -f signing/debug.keystore ] || keytool -genkeypair -keystore signing/debug.keystore -storepass android \
+            -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
       - name: Build
         run: gradle --no-daemon assembleDebug
       - name: Check the app cannot go online
@@ -38,6 +46,7 @@ jobs:
           TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$TOOLS/aapt" dump permissions "$APK" | tee /tmp/perms.txt
           if grep -q 'android.permission.INTERNET' /tmp/perms.txt; then echo 'INTERNET permission found'; exit 1; fi
+          "$TOOLS/apksigner" verify --print-certs "$APK" | grep 'SHA-256 digest' | head -1 | sed 's/^/::notice::/'
           mkdir -p out && cp "$APK" out/hey-claude-test.apk
           (cd out && sha256sum hey-claude-test.apk)
       - uses: actions/upload-artifact@v4

@@ -99,8 +99,8 @@ public class MainActivity extends Activity {
         from = field(String.valueOf(Settings.fromHour(this)), InputType.TYPE_CLASS_NUMBER);
         text("Until hour (1-24)", 14);
         to = field(String.valueOf(Settings.toHour(this)), InputType.TYPE_CLASS_NUMBER);
-        text("Claude's voice button name (leave empty for automatic)", 14);
-        buttonName = field(Settings.buttonName(this), InputType.TYPE_CLASS_TEXT);
+        text("Claude's voice button (empty = automatic; for a menu use: Button > Option)", 14);
+        buttonName = field(p.getString("button", ""), InputType.TYPE_CLASS_TEXT);
         button("Save settings", () -> {
             if (save()) Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show();
         });

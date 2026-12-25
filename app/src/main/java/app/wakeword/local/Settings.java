@@ -32,7 +32,15 @@ final class Settings {
     static boolean chargingOnly(Context c) { return prefs(c).getBoolean("charging", false); }
     static int fromHour(Context c) { return prefs(c).getInt("from", 0); }
     static int toHour(Context c) { return prefs(c).getInt("to", 24); }
-    static String buttonName(Context c) { return prefs(c).getString("button", "").trim(); }
+
+    /** Buttons to press in order. "Menu name > Option name" means two presses; empty means automatic. */
+    static List<String> buttonSteps(Context c) {
+        List<String> steps = new ArrayList<>();
+        for (String s : prefs(c).getString("button", "").split(">")) {
+            if (!s.trim().isEmpty()) steps.add(s.trim());
+        }
+        return steps;
+    }
 
     /** Hours may wrap past midnight, for example 20 to 7. */
     static boolean hourAllowed(int hour, int from, int to) {

@@ -4,4 +4,5 @@ local.properties
 app/src/main/assets/model/
 app/src/main/assets/spk/
 *.apk
+signing/
 *.wav
